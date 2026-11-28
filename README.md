@@ -7,7 +7,7 @@
 
 <p><a href="https://github.com/ornobhossen">GITHUB</a></p>
 
-<p><img src="./assets/studio-about.svg" width="100%" alt="About Ornob Hossen" /></p>
+<p><img src="./assets/studio-about-v2.svg" width="100%" alt="About Ornob Hossen" /></p>
 
 <p><img src="./assets/pixel-hud.svg" width="100%" alt="Commits, pull requests, stars and best streak" /></p>
 

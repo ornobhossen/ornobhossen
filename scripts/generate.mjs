@@ -721,7 +721,7 @@ function buildReadme(data, sky, act, links) {
 
 <p>${linkRow}</p>
 
-<p><img src="./assets/studio-about.svg" width="100%" alt="About ${esc(config.name)}" /></p>
+<p><img src="./assets/studio-about-v2.svg" width="100%" alt="About ${esc(config.name)}" /></p>
 
 <p><img src="./assets/pixel-hud.svg" width="100%" alt="Commits, pull requests, stars and best streak" /></p>
 
@@ -783,7 +783,7 @@ async function main() {
 
   writeFileSync(join(ASSETS, "pixel-room-dark.svg"), room(theme("dark"), data, sky, messages));
   writeFileSync(join(ASSETS, "pixel-room-light.svg"), room(theme("light"), data, sky, messages));
-  writeFileSync(join(ASSETS, "studio-about.svg"), aboutCard(theme("dark"), data, av));
+  writeFileSync(join(ASSETS, "studio-about-v2.svg"), aboutCard(theme("dark"), data, av));
   writeFileSync(join(ASSETS, "pixel-hud.svg"), hudCard(theme("dark"), data, act));
   writeFileSync(join(ASSETS, "projects-header.svg"), projectsHeader(theme("dark")));
   projects.forEach((repo, i) => {
