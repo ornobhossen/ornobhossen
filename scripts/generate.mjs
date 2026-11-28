@@ -5,6 +5,7 @@ import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import jpeg from "jpeg-js";
 import { config } from "../config.mjs";
+import { writeAnimations } from "./animations.mjs";
 
 const ROOT = process.cwd();
 const ASSETS = join(ROOT, "assets");
@@ -320,7 +321,74 @@ function streaks(days) {
   return { best, current };
 }
 
-async function activity(login, events) {
+async function publicContributions(login) {
+  try {
+    const res = await fetch(`https://github.com/users/${login}/contributions`, {
+      headers: { "User-Agent": "pixel-room-generator" },
+    });
+    if (!res.ok) throw new Error(`contributions ${res.status}`);
+    const html = await res.text();
+    const dates = [...html.matchAll(/data-date="(\d{4}-\d{2}-\d{2})"/g)].map((m) => m[1]);
+    const tips = [...html.matchAll(/<tool-tip[^>]*>([^<]+)<\/tool-tip>/g)].map((m) => m[1]);
+    if (!dates.length) throw new Error("no contribution cells");
+    const counts = dates.map((_, i) => {
+      const match = (tips[i] || "").match(/^(\d+)\s+contributions?\b/);
+      return match ? Number(match[1]) : 0;
+    });
+    // GitHub publishes the calendar as 7 weekday rows of 53 week columns.
+    const cols = Math.ceil(dates.length / 7);
+    const weeks = [];
+    for (let col = 0; col < cols; col++) {
+      const week = [];
+      for (let row = 0; row < 7; row++) {
+        const i = row * cols + col;
+        if (i < dates.length) week.push({ date: dates[i], contributionCount: counts[i] });
+      }
+      if (week.length) weeks.push(week);
+    }
+    const days = weeks.flat();
+    const { best, current } = streaks(days);
+    return {
+      weeks: weeks.slice(-52), days,
+      commits: 0, prs: 0, best, current,
+      total: counts.reduce((sum, n) => sum + n, 0),
+      year: new Date().getUTCFullYear(), label: "LAST 52 WEEKS",
+    };
+  } catch (error) {
+    console.warn(`Public contribution calendar unavailable (${error.message}); trying other sources.`);
+    return null;
+  }
+}
+
+async function publicCommitCount(login, repos) {
+  try {
+    const since = new Date();
+    since.setUTCDate(since.getUTCDate() - 364);
+    const counts = await Promise.all(repos.filter((r) => !r.archived).map(async (repo) => {
+      const commits = await getJson(`/repos/${login}/${repo.name}/commits?author=${login}&since=${since.toISOString()}&per_page=100`);
+      return Array.isArray(commits) ? commits.length : 0;
+    }));
+    return counts.reduce((sum, n) => sum + n, 0);
+  } catch (error) {
+    console.warn(`Commit count unavailable (${error.message}); using 0.`);
+    return 0;
+  }
+}
+
+async function publicPrCount(login) {
+  try {
+    const since = new Date();
+    since.setUTCDate(since.getUTCDate() - 364);
+    const query = encodeURIComponent(`author:${login} type:pr is:public created:>=${iso(since)}`);
+    const result = await getJson(`/search/issues?q=${query}&per_page=1`);
+    return Number(result.total_count) || 0;
+  } catch (error) {
+    console.warn(`Pull request count unavailable (${error.message}); using 0.`);
+    return 0;
+  }
+}
+
+async function activity(login, events, repos) {
   if (TOKEN) {
     try {
       const to = new Date();
@@ -343,11 +411,20 @@ async function activity(login, events) {
         commits: c.totalCommitContributions, prs: c.totalPullRequestContributions,
         best, current, total: days.reduce((sum, d) => sum + d.contributionCount, 0),
         year: c.contributionYears?.[0] || new Date().getUTCFullYear(),
-        label: "LAST 26 WEEKS",
+        label: "LAST 52 WEEKS",
       };
     } catch (error) {
-      console.warn(`GraphQL unavailable (${error.message}); using public events.`);
+      console.warn(`GraphQL unavailable (${error.message}); using the public contribution calendar.`);
     }
+  }
+
+  const calendar = await publicContributions(login);
+  if (calendar) {
+    const [commits, prs] = await Promise.all([
+      publicCommitCount(login, repos),
+      publicPrCount(login),
+    ]);
+    return { ...calendar, commits, prs };
   }
 
   const counts = new Map();
@@ -361,7 +438,7 @@ async function activity(login, events) {
   const end = new Date();
   end.setUTCDate(end.getUTCDate() + (6 - end.getUTCDay()));
   const weeks = [];
-  for (let w = 12; w >= 0; w--) {
+  for (let w = 51; w >= 0; w--) {
     const week = [];
     for (let d = 0; d < 7; d++) {
       const day = new Date(end);
@@ -376,7 +453,7 @@ async function activity(login, events) {
   return {
     weeks, days, commits, prs, best, current,
     total: days.reduce((sum, d) => sum + d.contributionCount, 0),
-    year: new Date().getUTCFullYear(), label: "LAST 13 WEEKS",
+    year: new Date().getUTCFullYear(), label: "LAST 52 WEEKS",
   };
 }
 
@@ -529,6 +606,72 @@ function activityCard(t, act) {
   return panel(w, h, t, s);
 }
 
+function activitySvg(t, act) {
+  const w = 900, h = 246;
+  const weeks = act.weeks.slice(-52);
+  const cell = 11, step = 14, x0 = 36, y0 = 66;
+  const cols = weeks.length || 1;
+  const colors = [t.cell0, t.cell1, t.cell2, t.cell3, t.cell4];
+  const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  const reveal = "2.2";
+  const begin = (i) => `${(i * Number(reveal) / cols).toFixed(3)}s`;
+  const levelOf = (count) => count === 0 ? 0 : count <= 2 ? 1 : count <= 5 ? 2 : count <= 10 ? 3 : 4;
+  const appear = (body, at) => `<g opacity="0"><animate attributeName="opacity" from="0" to="1" begin="${at}" dur="0.001s" fill="freeze"/>${body}</g>`;
+
+  let body = pixelText("> CONTRIBUTIONS", 36, 26, 2, t.accent);
+  body += `<g opacity="1"><animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite"/>${pixelText("LIVE", 816, 28, 1, t.accent)}${px(808, 29, 4, 4, t.accent)}</g>`;
+
+  let lastMonth = -1, lastX = -999;
+  weeks.forEach((week, wi) => {
+    const date = week?.[0]?.date;
+    if (!date) return;
+    const month = new Date(`${date}T00:00:00Z`).getUTCMonth();
+    const lx = x0 + wi * step;
+    if (month !== lastMonth && lx - lastX >= 28) {
+      body += text(lx, 57, months[month], 9, t.faint, 'letter-spacing="0.5"');
+      lastMonth = month;
+      lastX = lx;
+    } else if (month !== lastMonth) {
+      lastMonth = month;
+    }
+  });
+
+  weeks.forEach((week, wi) => {
+    const wx = x0 + wi * step;
+    week.slice(0, 7).forEach((day, di) => {
+      const level = levelOf(Number(day?.contributionCount) || 0);
+      const y = y0 + di * step;
+      body += px(wx, y, cell, cell, t.bg);
+      body += appear(px(wx, y, cell, cell, colors[level]), begin(wi));
+      if (level > 0) body += appear(px(wx + 8, y + 8, 3, 3, colors[Math.max(0, level - 1)]), begin(wi));
+    });
+  });
+
+  const lineX = x0 + cell + 2;
+  const lineEnd = x0 + cols * step - 3;
+  body += `<rect x="${lineX}" y="${y0 - 4}" width="2" height="${7 * step + 8}" fill="${t.accent}"><animate attributeName="x" from="${lineX}" to="${lineEnd}" dur="${reveal}s" fill="freeze"/><animate attributeName="opacity" from="1" to="0" begin="${reveal}s" dur="0.001s" fill="freeze"/></rect>`;
+  body += `<rect x="${x0}" y="${y0 + 7 * step + 3}" width="${cols * step - 3}" height="2" fill="${t.accent}" opacity="0"><animate attributeName="opacity" from="0" to="1" begin="${reveal}s" dur="0.001s" fill="freeze"/></rect>`;
+
+  body += text(36, 183, "LESS", 9, t.faint);
+  colors.forEach((color, i) => { body += px(76 + i * 16, 172, 11, 11, color); });
+  body += text(160, 183, "MORE", 9, t.faint);
+
+  const totalText = String(act?.total ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  body += px(36, 190, 828, 1, t.border);
+  body += text(36, 198, "TOTAL THIS YEAR", 10, t.muted, 'letter-spacing="1.6"');
+  body += text(36, 222, totalText, 24, t.ink, 'font-weight="800"');
+  body += text(248, 198, "CURRENT", 10, t.muted, 'letter-spacing="1.6"');
+  body += text(248, 222, `${act?.current ?? 0} DAYS`, 24, t.accent, 'font-weight="800"');
+  body += text(460, 198, "BEST", 10, t.muted, 'letter-spacing="1.6"');
+  body += text(460, 222, `${act?.best ?? 0} DAYS`, 24, t.pink, 'font-weight="800"');
+  body += text(672, 198, "YEAR", 10, t.muted, 'letter-spacing="1.6"');
+  body += text(672, 222, String(act?.year ?? new Date().getUTCFullYear()), 24, t.cyan, 'font-weight="800"');
+  body += px(36, 232, 828, 4, t.bg);
+  body += `<rect x="36" y="232" width="0" height="4" fill="${t.accent}"><animate attributeName="width" from="0" to="828" dur="${reveal}s" fill="freeze"/><animate attributeName="opacity" from="1" to="0" begin="${reveal}s" dur="0.001s" fill="freeze"/></rect>`;
+
+  return panel(w, h, t, body, t.accent);
+}
+
 /* --- the room --- */
 function room(t, data, sky, messages) {
   const w = 900, h = 420;
@@ -541,6 +684,7 @@ function room(t, data, sky, messages) {
   const name = (config.name || config.username).toUpperCase();
   const nameScale = name.length > 17 ? 2 : 3;
   const skyline = isNight ? "#080d1c" : "#43536e";
+  const pcBody = "#343b50";
 
   let s = "";
   s += px(0, 0, w, 310, t.wall);
@@ -566,9 +710,10 @@ function room(t, data, sky, messages) {
     });
   }
   if (isNight) {
-    s += px(214, 84, 28, 28, "#fff2c9");
-    s += px(228, 80, 20, 22, bands[0]);
-    s += px(210, 90, 6, 6, "#fff2c9");
+    s += `<circle cx="228" cy="98" r="17" fill="#fff2c9"/>`;
+    s += `<circle cx="222" cy="92" r="4" fill="#e6d9a8" opacity="0.7"/>`;
+    s += `<circle cx="233" cy="101" r="3" fill="#e6d9a8" opacity="0.65"/>`;
+    s += `<circle cx="224" cy="104" r="2" fill="#e6d9a8" opacity="0.5"/>`;
   } else {
     s += px(214, 86, 28, 28, t.amber);
     [[226, 72], [226, 116], [202, 94], [248, 94]].forEach(([x, y]) => s += px(x, y, 6, 6, t.amber));
@@ -631,7 +776,8 @@ function room(t, data, sky, messages) {
   }
 
   // monitor
-  s += px(320, 120, 330, 190, t.woodDark);
+  s += px(320, 120, 330, 190, pcBody);
+  s += px(320, 120, 330, 4, "#454e68");
   s += px(328, 128, 314, 160, t.screen);
   for (let y = 134; y < 286; y += 7) s += px(328, y, 314, 1, t.cyan, 'opacity="0.05"');
   s += px(328, 128, 314, 18, "#111a30");
@@ -642,18 +788,27 @@ function room(t, data, sky, messages) {
     s += mono(338, 168 + i * 22, clip(line, 46), 10, i === 0 ? t.amber : t.cyan);
   });
   s += mono(338, 278, "> _", 10, t.accent, '<animate attributeName="opacity" values="1;0;1" dur="0.9s" repeatCount="indefinite"/>');
-  s += px(454, 310, 62, 14, t.woodDark);
-  s += px(420, 324, 130, 8, t.woodDark);
+  s += px(454, 310, 62, 14, pcBody);
+  s += px(420, 324, 130, 8, pcBody);
 
   // desk
   s += px(290, 332, 570, 12, t.wood);
   s += px(290, 344, 570, 6, t.woodDark);
   s += px(312, 350, 12, 62, t.woodDark);
   s += px(828, 350, 12, 62, t.woodDark);
+
+  // chair, pulled up to the desk
+  s += px(376, 410, 82, 4, "#000000", 'opacity="0.22"');
+  s += px(388, 320, 58, 66, t.woodDark);
+  s += px(394, 326, 46, 54, t.wood);
+  s += px(398, 332, 38, 4, t.woodDark);
+  s += px(382, 380, 70, 10, t.woodDark);
+  s += px(388, 390, 6, 20, t.woodDark);
+  s += px(440, 390, 6, 20, t.woodDark);
   s += px(470, 320, 150, 12, "#2c2748");
   for (let x = 476; x < 614; x += 12) s += px(x, 323, 6, 5, t.muted, 'opacity="0.55"');
-  s += px(670, 306, 26, 26, t.pink);
-  s += px(696, 312, 8, 12, t.pink);
+  s += px(670, 306, 26, 26, t.accent);
+  s += px(696, 312, 8, 12, t.accent);
   s += px(670, 306, 26, 4, "#ffffff", 'opacity="0.3"');
   s += px(676, 292, 3, 10, "#ffffff", 'opacity="0.18"');
   s += px(682, 288, 3, 12, "#ffffff", 'opacity="0.14"');
@@ -725,12 +880,14 @@ function buildReadme(data, sky, act, links) {
 
 <p><img src="./assets/pixel-hud.svg" width="100%" alt="Commits, pull requests, stars and best streak" /></p>
 
+<p><img src="./assets/signal-play.gif" width="100%" alt="Animated signal mini-game" /></p>
+
 <p><img src="./assets/projects-header.svg" width="100%" alt="Projects" /></p>
 
 <p>
 ${cards}${more}</p>
 
-<p><img src="./assets/activity-log.svg" width="100%" alt="Contribution activity" /></p>
+<p><img src="./assets/contribution-activity.svg" width="100%" alt="Animated contribution activity" /></p>
 
 <p><sub>${esc((config.name || config.username).toUpperCase())}'S PIXEL ROOM · drawn and generated locally from public GitHub data</sub></p>
 
@@ -764,7 +921,7 @@ async function main() {
     forks: usable.reduce((sum, r) => sum + r.forks_count, 0),
   };
   const data = { user, repos: ranked, projects, languages, totals };
-  const [sky, act, av] = await Promise.all([getSky(), activity(login, events), avatarPixels(login)]);
+  const [sky, act, av] = await Promise.all([getSky(), activity(login, events, repos), avatarPixels(login)]);
 
   const messages = events.filter((e) => e.type === "PushEvent")
     .flatMap((e) => (e.payload?.commits || []).map((c) => clip(c.message.split("\n")[0], 46)))
@@ -785,16 +942,17 @@ async function main() {
   writeFileSync(join(ASSETS, "pixel-room-light.svg"), room(theme("light"), data, sky, messages));
   writeFileSync(join(ASSETS, "studio-about-v2.svg"), aboutCard(theme("dark"), data, av));
   writeFileSync(join(ASSETS, "pixel-hud.svg"), hudCard(theme("dark"), data, act));
+  writeFileSync(join(ASSETS, "contribution-activity.svg"), activitySvg(theme("dark"), act));
   writeFileSync(join(ASSETS, "projects-header.svg"), projectsHeader(theme("dark")));
   projects.forEach((repo, i) => {
     writeFileSync(join(ASSETS, `project-${i}.svg`), projectCard(theme("dark"), repo, i));
   });
   writeFileSync(join(ASSETS, "more-card.svg"), moreCard(theme("dark"), data));
-  writeFileSync(join(ASSETS, "activity-log.svg"), activityCard(theme("dark"), act));
+  writeAnimations({ act, data, outDir: ASSETS });
   writeFileSync(join(ROOT, "README.md"), buildReadme(data, sky, act, config.links));
 
-  const count = readdirSync(ASSETS).filter((f) => f.endsWith(".svg")).length;
-  console.log(`Wrote README.md and ${count} SVGs for @${login}.`);
+  const count = readdirSync(ASSETS).filter((f) => /\.(svg|gif)$/.test(f)).length;
+  console.log(`Wrote README.md and ${count} assets for @${login}.`);
   console.log(`Window: ${sky.kind} · avatar: ${av ? "pixelated" : "fallback"} · ${projects.length} project cards.`);
 }
 

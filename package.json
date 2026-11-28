@@ -7,6 +7,7 @@
     "generate": "node scripts/generate.mjs"
   },
   "dependencies": {
+    "gifenc": "^1.0.3",
     "jpeg-js": "^0.4.4"
   }
 }

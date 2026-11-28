@@ -11,13 +11,15 @@
 
 <p><img src="./assets/pixel-hud.svg" width="100%" alt="Commits, pull requests, stars and best streak" /></p>
 
+<p><img src="./assets/signal-play.gif" width="100%" alt="Animated signal mini-game" /></p>
+
 <p><img src="./assets/projects-header.svg" width="100%" alt="Projects" /></p>
 
 <p>
 <a href="https://github.com/ornobhossen/SewaSync"><img src="./assets/project-0.svg" width="49%" alt="SewaSync — SewaSync (Techno Driven Project)" /></a> <a href="https://github.com/ornobhossen/KiraSync"><img src="./assets/project-1.svg" width="49%" alt="KiraSync — KiraSync (Digital Business Project)" /></a>
 <a href="https://github.com/ornobhossen/starbeesgo"><img src="./assets/project-2.svg" width="49%" alt="starbeesgo — Starbeesgo (Mini IT Project)" /></a> <a href="https://github.com/ornobhossen?tab=repositories"><img src="./assets/more-card.svg" width="49%" alt="More repositories on GitHub" /></a></p>
 
-<p><img src="./assets/activity-log.svg" width="100%" alt="Contribution activity" /></p>
+<p><img src="./assets/contribution-activity.svg" width="100%" alt="Animated contribution activity" /></p>
 
 <p><sub>ORNOB HOSSEN'S PIXEL ROOM · drawn and generated locally from public GitHub data</sub></p>
 

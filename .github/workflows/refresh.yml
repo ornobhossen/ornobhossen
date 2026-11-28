@@ -1,8 +1,12 @@
 name: Refresh profile graphics
 
 on:
+  # Rebuild whenever you push changes to the profile repo.
+  push:
+    branches: [main]
+  # GitHub's shortest supported cron interval is 5 minutes.
   schedule:
-    - cron: "17 6 * * *" # daily, 06:17 UTC
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -10,6 +14,8 @@ permissions:
 
 jobs:
   generate:
+    # Don't loop when this workflow commits its own regenerated files.
+    if: "github.event_name != 'push' || !contains(github.event.head_commit.message, 'chore: refresh generated profile graphics')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
