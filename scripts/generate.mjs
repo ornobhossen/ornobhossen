@@ -186,12 +186,12 @@ const compact = (n) => {
 /* --- avatar, decoded into a real pixel grid --- */
 function boost([r, g, b]) {
   const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-  const sat = 1.1;
+  const sat = 1.15;
   const out = [r, g, b].map((v) => {
     const mixed = luma + (v - luma) * sat;
-    const lifted = (mixed - 128) * 1.05 + 128;
-    const gamma = 255 * Math.pow(Math.max(0, lifted) / 255, 0.95);
-    const levels = 12;
+    const lifted = (mixed - 128) * 1.1 + 128;
+    const gamma = 255 * Math.pow(Math.max(0, lifted) / 255, 0.9);
+    const levels = 14;
     const poster = Math.round((gamma / 255) * (levels - 1)) * (255 / (levels - 1));
     return Math.max(0, Math.min(255, Math.round(poster)));
   });
@@ -205,20 +205,19 @@ async function avatarPixels(login) {
     });
     if (!res.ok) throw new Error(`avatar ${res.status}`);
     const decoded = jpeg.decode(Buffer.from(await res.arrayBuffer()), { useTArray: true, formatAsRGBA: true });
-    const n = 40;
+    const n = 48;
     const { width, height, data } = decoded;
-    const crop = [0.26, 0.14, 0.72, 0.7];
-    const sx0 = Math.floor(crop[0] * width);
-    const sy0 = Math.floor(crop[1] * height);
-    const sw = Math.floor((crop[2] - crop[0]) * width);
-    const sh = Math.floor((crop[3] - crop[1]) * height);
+    const sx0 = 0;
+    const sy0 = 0;
+    const sw = width;
+    const sh = height;
     const pixels = [];
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
-        const x0 = sx0 + Math.floor((x * sw) / n);
-        const x1 = Math.max(x0 + 1, sx0 + Math.floor(((x + 1) * sw) / n));
-        const y0 = sy0 + Math.floor((y * sh) / n);
-        const y1 = Math.max(y0 + 1, sy0 + Math.floor(((y + 1) * sh) / n));
+        const x0 = Math.floor((x * sw) / n);
+        const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * sw) / n));
+        const y0 = Math.floor((y * sh) / n);
+        const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * sh) / n));
         let r = 0, g = 0, b = 0, count = 0;
         for (let sy = y0; sy < y1; sy++) {
           for (let sx = x0; sx < x1; sx++) {

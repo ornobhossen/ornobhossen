@@ -2,7 +2,7 @@
 
 An original pixel-art profile built from **your own** public GitHub data. Everything is drawn locally as SVG by `scripts/generate.mjs` and committed to this repo — no third-party image endpoints, no borrowed templates, no watermark.
 
-The scene: a window showing your local day/night (or live weather if you set coordinates), a monitor scrolling your latest commits, a bookshelf with one book per language you write, plus an About card with your real avatar decoded into a 24×24 pixel portrait, a HUD, project cards with generated identicons, and a contribution log. The bitmap font, identicons and room are written from scratch in the generator.
+The scene: a window showing your local day/night (or live weather if you set coordinates), a monitor scrolling your latest commits, a bookshelf with one book per language you write, plus an About card with your real avatar decoded into a full-frame 48×48 posterized pixel portrait, a HUD, project cards with generated identicons, and a contribution log. The bitmap font, identicons and room are written from scratch in the generator.
 
 ## What's here
 
