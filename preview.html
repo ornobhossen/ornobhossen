@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Pixel Room preview</title>
+  <style>
+    body { margin: 0; padding: 24px; background: #080715; display: grid; gap: 20px; place-items: center; }
+    img { width: min(900px, 100%); height: auto; display: block; image-rendering: pixelated; }
+    .row { width: min(900px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 2%; }
+    .row img { width: 100%; }
+  </style>
+</head>
+<body>
+  <img src="./assets/pixel-room-dark.svg" alt="pixel room" />
+  <img src="./assets/studio-about.svg" alt="about" />
+  <img src="./assets/pixel-hud.svg" alt="hud" />
+  <img src="./assets/projects-header.svg" alt="projects header" />
+  <div class="row">
+    <a href="https://github.com/ornobhossen/SewaSync"><img src="./assets/project-0.svg" alt="SewaSync" /></a>
+    <a href="https://github.com/ornobhossen/KiraSync"><img src="./assets/project-1.svg" alt="KiraSync" /></a>
+    <a href="https://github.com/ornobhossen/starbeesgo"><img src="./assets/project-2.svg" alt="starbeesgo" /></a>
+    <a href="https://github.com/ornobhossen?tab=repositories"><img src="./assets/more-card.svg" alt="more on github" /></a>
+  </div>
+  <img src="./assets/activity-log.svg" alt="activity log" />
+</body>
+</html>

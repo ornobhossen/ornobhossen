@@ -1,0 +1,12 @@
+{
+  "name": "my-profile-graphics",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/generate.mjs"
+  },
+  "dependencies": {
+    "jpeg-js": "^0.4.4"
+  }
+}
